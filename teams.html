@@ -1,0 +1,178 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Hyannisport Caddy League — Players</title>
+  <link rel="stylesheet" href="style.css">
+  <style>
+    .auth-banner {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 1rem;
+      flex-wrap: wrap;
+      background: #fefce8;
+      border: 1.5px solid #fde68a;
+      border-radius: 10px;
+      padding: 0.875rem 1rem;
+      margin-bottom: 1.5rem;
+      font-size: 0.9rem;
+      color: #78350f;
+    }
+    .auth-banner.signed-in { background: #d1fae5; border-color: #6ee7b7; color: #065f46; }
+    .auth-fields { display: flex; gap: 0.5rem; align-items: center; flex-wrap: wrap; }
+    .auth-fields input { width: auto; padding: 0.4rem 0.75rem; font-size: 0.875rem; }
+    #auth-error { font-size: 0.8rem; color: #991b1b; margin-top: 0.25rem; display: none; flex-basis: 100%; }
+    .controls-locked { pointer-events: none; opacity: 0.4; user-select: none; }
+  </style>
+</head>
+<body>
+
+<nav>
+  <a href="index.html" class="nav-brand"><img src="hyannisport_club_transparent.png" alt="Hyannisport Club" style="height:38px;width:auto;"> Hyannisport Caddy League</a>
+  <div class="nav-links">
+    <a href="index.html"    class="nav-link">Leaderboard</a>
+    <a href="scores.html"   class="nav-link">Enter Scores</a>
+    <a href="rules.html"    class="nav-link">Rules</a>
+    <a href="schedule.html" class="nav-link">Groupings</a>
+    <a href="teams.html"    class="nav-link">Players</a>
+  </div>
+</nav>
+
+<main>
+  <div class="page-header">
+    <h1>Players</h1>
+    <p>Manage the league roster</p>
+  </div>
+
+  <!-- Auth banner -->
+  <div class="auth-banner" id="auth-banner">
+    <div id="auth-locked-msg">🔒 Sign in to add or remove players</div>
+    <div id="auth-signin-controls">
+      <div class="auth-fields">
+        <input type="text"     id="login-user" placeholder="Username" autocomplete="username" />
+        <input type="password" id="login-pass" placeholder="Password" autocomplete="current-password" />
+        <button class="btn btn-primary btn-sm" onclick="handleLogin()">Sign In</button>
+      </div>
+      <div id="auth-error">Incorrect username or password.</div>
+    </div>
+    <div id="auth-signedout-msg" style="display:none;">
+      ✓ Signed in as admin &nbsp;
+      <button class="btn btn-secondary btn-sm" onclick="handleSignOut()">Sign Out</button>
+    </div>
+  </div>
+
+  <div id="alert-container"></div>
+
+  <div class="card">
+    <div class="card-title">Players</div>
+    <div id="player-controls" class="controls-locked">
+      <div style="display:flex;gap:0.75rem;">
+        <div style="flex:1;">
+          <input type="text" id="player-name" placeholder="Enter player name&hellip;" />
+        </div>
+        <button class="btn btn-primary" onclick="handleAddPlayer()">+ Add</button>
+      </div>
+    </div>
+    <div id="player-list"></div>
+  </div>
+</main>
+
+<script src="https://www.gstatic.com/firebasejs/10.8.0/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore-compat.js"></script>
+<script src="firebase-config.js"></script>
+<script src="app.js"></script>
+<script>
+  const ADMIN_USERNAME = 'admin';
+  const ADMIN_PASSWORD = 'caddy1234';
+  const SESSION_KEY    = 'caddy_league_auth';
+
+  function isAuthenticated() {
+    return sessionStorage.getItem(SESSION_KEY) === 'true';
+  }
+
+  function applyAuthState() {
+    const authed = isAuthenticated();
+    document.getElementById('player-controls').classList.toggle('controls-locked', !authed);
+    document.getElementById('auth-locked-msg').style.display       = authed ? 'none' : 'block';
+    document.getElementById('auth-signin-controls').style.display  = authed ? 'none' : 'block';
+    document.getElementById('auth-signedout-msg').style.display    = authed ? 'flex' : 'none';
+    document.getElementById('auth-banner').classList.toggle('signed-in', authed);
+    renderPlayers();
+  }
+
+  function handleLogin() {
+    const user  = document.getElementById('login-user').value.trim();
+    const pass  = document.getElementById('login-pass').value;
+    const errEl = document.getElementById('auth-error');
+    if (user === ADMIN_USERNAME && pass === ADMIN_PASSWORD) {
+      sessionStorage.setItem(SESSION_KEY, 'true');
+      document.getElementById('login-pass').value = '';
+      errEl.style.display = 'none';
+      applyAuthState();
+    } else {
+      errEl.style.display = 'block';
+      document.getElementById('login-pass').value = '';
+      document.getElementById('login-pass').focus();
+    }
+  }
+
+  function handleSignOut() {
+    sessionStorage.removeItem(SESSION_KEY);
+    document.getElementById('login-user').value = '';
+    document.getElementById('login-pass').value = '';
+    applyAuthState();
+  }
+
+  function renderPlayers() {
+    const state  = getState();
+    const authed = isAuthenticated();
+    const el     = document.getElementById('player-list');
+    if (state.players.length === 0) {
+      el.innerHTML = '<p style="color:#9ca3af;font-size:0.875rem;margin-top:0.75rem;">No players added yet.</p>';
+      return;
+    }
+    el.innerHTML = `<div class="player-list" style="margin-top:0.75rem;">
+      ${state.players.map(p => `
+        <div class="player-chip">
+          ${escapeHtml(p.name)}
+          ${authed ? `<button onclick="handleRemovePlayer('${p.id}')" title="Remove player">&times;</button>` : ''}
+        </div>`).join('')}
+    </div>`;
+  }
+
+  function handleAddPlayer() {
+    if (!isAuthenticated()) return;
+    const input  = document.getElementById('player-name');
+    const result = addPlayer(input.value);
+    if (result.error) {
+      showAlert('alert-container', result.error, 'error');
+    } else {
+      input.value = '';
+      renderPlayers();
+    }
+  }
+
+  function handleRemovePlayer(id) {
+    if (!isAuthenticated()) return;
+    if (confirm('Remove this player?')) {
+      removePlayer(id);
+      renderPlayers();
+    }
+  }
+
+  document.getElementById('player-name').addEventListener('keypress', e => {
+    if (e.key === 'Enter') handleAddPlayer();
+  });
+
+  ['login-user', 'login-pass'].forEach(id => {
+    document.getElementById(id).addEventListener('keypress', e => {
+      if (e.key === 'Enter') handleLogin();
+    });
+  });
+
+  initFirebase(applyAuthState);
+</script>
+</body>
+</html>

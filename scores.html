@@ -1,0 +1,260 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Hyannisport Caddy League — Enter Scores</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+<nav>
+  <a href="index.html" class="nav-brand"><img src="hyannisport_club_transparent.png" alt="Hyannisport Club" style="height:38px;width:auto;"> Hyannisport Caddy League</a>
+  <div class="nav-links">
+    <a href="index.html"    class="nav-link">Leaderboard</a>
+    <a href="scores.html"   class="nav-link">Enter Scores</a>
+    <a href="rules.html"    class="nav-link">Rules</a>
+    <a href="schedule.html" class="nav-link">Groupings</a>
+    <a href="teams.html"    class="nav-link">Players</a>
+  </div>
+</nav>
+
+<main>
+  <div class="page-header">
+    <h1>Enter Scores</h1>
+    <p>Record a player's round hole by hole</p>
+  </div>
+
+  <div id="alert-container"></div>
+
+  <div class="card" id="score-form-card">
+    <div class="card-title">Round Scorecard</div>
+
+    <div class="form-group" style="max-width:320px;margin-bottom:1.5rem;">
+      <label>Player</label>
+      <select id="player-select">
+        <option value="">Select player&hellip;</option>
+      </select>
+    </div>
+
+    <!-- Front 9 -->
+    <div class="scorecard-section">
+      <div class="scorecard-label">Front 9</div>
+      <div class="scorecard-wrap">
+        <table class="scorecard" id="front-nine">
+          <thead>
+            <tr>
+              <th class="sc-team-col">Hole</th>
+              <th>1</th><th>2</th><th>3</th><th>4</th><th>5</th>
+              <th>6</th><th>7</th><th>8</th><th>9</th>
+              <th class="sc-total">Out</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr id="score-front">
+              <td class="sc-team-name">Score</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+
+    <!-- Back 9 -->
+    <div class="scorecard-section">
+      <div class="scorecard-label">Back 9</div>
+      <div class="scorecard-wrap">
+        <table class="scorecard" id="back-nine">
+          <thead>
+            <tr>
+              <th class="sc-team-col">Hole</th>
+              <th>10</th><th>11</th><th>12</th><th>13</th><th>14</th>
+              <th>15</th><th>16</th><th>17</th><th>18</th>
+              <th class="sc-total">In</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr id="score-back">
+              <td class="sc-team-name">Score</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+
+    <!-- Running total -->
+    <div id="round-total" style="text-align:center;margin:0.75rem 0 1rem;font-size:1rem;color:#6b7280;"></div>
+
+    <button class="btn btn-primary" onclick="handleSubmit()" style="width:100%;justify-content:center;">
+      ✓ Record Round
+    </button>
+  </div>
+
+  <!-- History -->
+  <div class="card">
+    <div class="card-title">This Month's Rounds</div>
+    <div id="round-history"></div>
+  </div>
+</main>
+
+<script src="https://www.gstatic.com/firebasejs/10.8.0/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore-compat.js"></script>
+<script src="firebase-config.js"></script>
+<script src="app.js"></script>
+<script>
+  const HOLES = Array.from({ length: 18 }, (_, i) => i + 1);
+
+  function buildInputCells(rowId, half) {
+    const row   = document.getElementById(rowId);
+    const holes = half === 'front' ? HOLES.slice(0, 9) : HOLES.slice(9);
+    holes.forEach(h => {
+      const td  = document.createElement('td');
+      const inp = document.createElement('input');
+      inp.type        = 'number';
+      inp.min         = '1';
+      inp.max         = '20';
+      inp.className   = 'sc-input';
+      inp.id          = `inp-h${h}`;
+      inp.placeholder = '—';
+      inp.addEventListener('input', updateTotals);
+      td.appendChild(inp);
+      row.appendChild(td);
+    });
+    const totalTd = document.createElement('td');
+    totalTd.className = 'sc-total';
+    totalTd.id        = `total-${half}`;
+    totalTd.textContent = '—';
+    row.appendChild(totalTd);
+  }
+
+  function updateTotals() {
+    ['front', 'back'].forEach(half => {
+      const holes = half === 'front' ? HOLES.slice(0, 9) : HOLES.slice(9);
+      const sum   = holes.reduce((acc, h) => {
+        const v = parseInt(document.getElementById(`inp-h${h}`).value);
+        return acc + (isNaN(v) ? 0 : v);
+      }, 0);
+      document.getElementById(`total-${half}`).textContent = sum || '—';
+    });
+
+    const total = HOLES.reduce((acc, h) => {
+      const v = parseInt(document.getElementById(`inp-h${h}`).value);
+      return acc + (isNaN(v) ? 0 : v);
+    }, 0);
+    document.getElementById('round-total').textContent = total
+      ? `Total: ${total} strokes` : '';
+  }
+
+  function getHoleScores() {
+    return HOLES.map(h => {
+      const v = parseInt(document.getElementById(`inp-h${h}`).value);
+      return isNaN(v) ? null : v;
+    });
+  }
+
+  function handleSubmit() {
+    const playerId = document.getElementById('player-select').value;
+    const result   = recordRound(playerId, getHoleScores());
+    if (result.error) { showAlert('alert-container', result.error, 'error'); return; }
+
+    showAlert('alert-container', 'Round recorded!', 'success');
+    document.getElementById('player-select').value = '';
+    HOLES.forEach(h => { document.getElementById(`inp-h${h}`).value = ''; });
+    updateTotals();
+    renderHistory();
+  }
+
+  function populateSelect() {
+    const state = getState();
+    const sel   = document.getElementById('player-select');
+    if (state.players.length === 0) {
+      sel.innerHTML = '<option value="">No players — add them in the Players tab</option>';
+      return;
+    }
+    sel.innerHTML = '<option value="">Select player&hellip;</option>' +
+      state.players.map(p => `<option value="${p.id}">${escapeHtml(p.name)}</option>`).join('');
+  }
+
+  function buildRoundScorecard(r) {
+    if (!r.holeScores || r.holeScores.length === 0)
+      return '<p style="color:#9ca3af;font-size:0.82rem;padding:0.5rem 0;">No hole-by-hole data available.</p>';
+
+    function halfTable(holes, label) {
+      const headers = holes.map(h => `<th>${h}</th>`).join('');
+      const cells   = holes.map(h => {
+        const v = r.holeScores[h - 1];
+        return `<td>${v != null ? v : '—'}</td>`;
+      }).join('');
+      const total = holes.reduce((s, h) => s + (r.holeScores[h - 1] || 0), 0);
+      return `<table>
+        <thead><tr><th class="hs-team-col">Score</th>${headers}<th class="hs-total">${label}</th></tr></thead>
+        <tbody><tr><td class="hs-team-name">&nbsp;</td>${cells}<td class="hs-total">${total || '—'}</td></tr></tbody>
+      </table>`;
+    }
+
+    return halfTable([1,2,3,4,5,6,7,8,9], 'Out') +
+           '<div style="height:0.5rem;"></div>' +
+           halfTable([10,11,12,13,14,15,16,17,18], 'In');
+  }
+
+  function toggleScorecard(id, btn) {
+    const el   = document.getElementById(id);
+    const open = el.classList.toggle('open');
+    btn.textContent = open ? 'Hide Scorecard' : 'View Scorecard';
+  }
+
+  function renderHistory() {
+    const state  = getState();
+    const rounds = [...(state.rounds || [])]
+      .filter(r => r.month === state.currentMonth)
+      .sort((a, b) => new Date(b.date) - new Date(a.date));
+
+    const el = document.getElementById('round-history');
+    if (rounds.length === 0) {
+      el.innerHTML = '<div class="empty-state"><p>No rounds recorded this month.</p></div>';
+      return;
+    }
+
+    el.innerHTML = rounds.map(r => {
+      const player = state.players.find(p => p.id === r.playerId);
+      const name   = player ? player.name : 'Unknown';
+      const date   = new Date(r.date).toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+      const scId   = `sc-${r.id}`;
+      return `
+        <div class="match-entry">
+          <div class="match-item">
+            <div>
+              <strong>${escapeHtml(name)}</strong>
+              <div style="font-size:0.8rem;color:#9ca3af;">${date}</div>
+            </div>
+            <div style="display:flex;align-items:center;gap:0.75rem;">
+              <span style="font-size:1.05rem;font-weight:700;color:var(--green-dark);">${r.strokes} strokes</span>
+              <button class="btn btn-secondary btn-sm" onclick="toggleScorecard('${scId}', this)">View Scorecard</button>
+              <button class="btn btn-danger btn-sm" onclick="handleDelete('${r.id}')">✕</button>
+            </div>
+          </div>
+          <div class="history-scorecard" id="${scId}">
+            ${buildRoundScorecard(r)}
+          </div>
+        </div>`;
+    }).join('');
+  }
+
+  function handleDelete(id) {
+    if (confirm('Delete this round?')) { deleteRound(id); renderHistory(); }
+  }
+
+  let _pageReady = false;
+  function initPage() {
+    if (!_pageReady) {
+      buildInputCells('score-front', 'front');
+      buildInputCells('score-back',  'back');
+      _pageReady = true;
+    }
+    populateSelect();
+    renderHistory();
+  }
+
+  initFirebase(initPage);
+</script>
+</body>
+</html>

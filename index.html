@@ -1,0 +1,147 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Hyannisport Caddy League — Leaderboard</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+<nav>
+  <a href="index.html" class="nav-brand"><img src="hyannisport_club_transparent.png" alt="Hyannisport Club" style="height:38px;width:auto;"> Hyannisport Caddy League</a>
+  <div class="nav-links">
+    <a href="index.html"  class="nav-link">Leaderboard</a>
+    <a href="scores.html" class="nav-link">Enter Scores</a>
+    <a href="rules.html"    class="nav-link">Rules</a>
+    <a href="schedule.html" class="nav-link">Groupings</a>
+    <a href="teams.html"    class="nav-link">Players</a>
+  </div>
+</nav>
+
+<main>
+  <div class="page-header">
+    <h1>Leaderboard</h1>
+  </div>
+
+  <div class="card">
+    <div class="card-title">Standings</div>
+    <div id="standings"></div>
+  </div>
+
+  <div class="card">
+    <div class="card-title">Scores</div>
+    <div id="recent-matches"></div>
+  </div>
+</main>
+
+<script src="https://www.gstatic.com/firebasejs/10.8.0/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore-compat.js"></script>
+<script src="firebase-config.js"></script>
+<script src="app.js"></script>
+<script>
+
+  function render() {
+    const state = getState();
+
+    const standings = getLeaderboard();
+    const standingsEl = document.getElementById('standings');
+
+    if (standings.length === 0) {
+      standingsEl.innerHTML = `
+        <div class="empty-state">
+          <div class="empty-state-icon">🏌️</div>
+          <p>No rounds recorded yet. <a href="scores.html">Enter the first score.</a></p>
+        </div>`;
+    } else {
+      standingsEl.innerHTML = `
+        <table class="leaderboard">
+          <thead>
+            <tr>
+              <th>Rank</th>
+              <th>Player</th>
+              <th>Rounds</th>
+              <th>Total Strokes</th>
+            </tr>
+          </thead>
+          <tbody>
+            ${standings.map((p, i) => `
+              <tr>
+                <td class="rank">${i + 1}</td>
+                <td><div class="team-name">${escapeHtml(p.name)}</div></td>
+                <td>${p.roundsPlayed}</td>
+                <td class="points">${p.totalStrokes} strokes</td>
+              </tr>`).join('')}
+          </tbody>
+        </table>`;
+    }
+
+    const recentRounds = [...(state.rounds || [])]
+      .filter(r => r.month === state.currentMonth)
+      .sort((a, b) => new Date(b.date) - new Date(a.date))
+      .slice(0, 10);
+
+    const recentEl = document.getElementById('recent-matches');
+    if (recentRounds.length === 0) {
+      recentEl.innerHTML = `
+        <div class="empty-state">
+          <p>No rounds this month. <a href="scores.html">Enter the first score.</a></p>
+        </div>`;
+    } else {
+      recentEl.innerHTML = recentRounds.map(r => {
+        const player = state.players.find(p => p.id === r.playerId);
+        const name   = player ? player.name : 'Unknown';
+        const date   = new Date(r.date).toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+        const scId   = `sc-${r.id}`;
+        return `
+          <div class="match-entry">
+            <div class="match-item">
+              <div>
+                <strong>${escapeHtml(name)}</strong>
+                <div style="font-size:0.8rem;color:#9ca3af;">${date}</div>
+              </div>
+              <div style="display:flex;align-items:center;gap:0.75rem;">
+                <span style="font-size:1.05rem;font-weight:700;color:var(--green-dark);">${Number(r.strokes)} strokes</span>
+                <button class="btn btn-secondary btn-sm" onclick="toggleScorecard('${scId}', this)">View Scorecard</button>
+              </div>
+            </div>
+            <div class="history-scorecard" id="${scId}">
+              ${buildRoundScorecard(r)}
+            </div>
+          </div>`;
+      }).join('');
+    }
+  }
+
+  function buildRoundScorecard(r) {
+    if (!r.holeScores || r.holeScores.length === 0)
+      return '<p style="color:#9ca3af;font-size:0.82rem;padding:0.5rem 0;">No hole-by-hole data available.</p>';
+
+    function halfTable(holes, label) {
+      const headers = holes.map(h => `<th>${h}</th>`).join('');
+      const cells   = holes.map(h => {
+        const v = r.holeScores[h - 1];
+        return `<td>${v != null ? v : '—'}</td>`;
+      }).join('');
+      const total = holes.reduce((s, h) => s + (r.holeScores[h - 1] || 0), 0);
+      return `<table>
+        <thead><tr><th class="hs-team-col">Score</th>${headers}<th class="hs-total">${label}</th></tr></thead>
+        <tbody><tr><td class="hs-team-name">&nbsp;</td>${cells}<td class="hs-total">${total || '—'}</td></tr></tbody>
+      </table>`;
+    }
+
+    return halfTable([1,2,3,4,5,6,7,8,9], 'Out') +
+           '<div style="height:0.5rem;"></div>' +
+           halfTable([10,11,12,13,14,15,16,17,18], 'In');
+  }
+
+  function toggleScorecard(id, btn) {
+    const el   = document.getElementById(id);
+    const open = el.classList.toggle('open');
+    btn.textContent = open ? 'Hide Scorecard' : 'View Scorecard';
+  }
+
+  initFirebase(render);
+</script>
+</body>
+</html>

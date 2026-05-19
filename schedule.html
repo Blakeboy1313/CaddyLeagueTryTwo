@@ -1,0 +1,511 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Hyannisport Caddy League — Groupings</title>
+  <link rel="stylesheet" href="style.css">
+  <style>
+    .auth-banner {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 1rem;
+      flex-wrap: wrap;
+      background: #fefce8;
+      border: 1.5px solid #fde68a;
+      border-radius: 10px;
+      padding: 0.875rem 1rem;
+      margin-bottom: 1.5rem;
+      font-size: 0.9rem;
+      color: #78350f;
+    }
+    .auth-banner.signed-in { background: #d1fae5; border-color: #6ee7b7; color: #065f46; }
+    .auth-fields { display: flex; gap: 0.5rem; align-items: center; flex-wrap: wrap; }
+    .auth-fields input { width: auto; padding: 0.4rem 0.75rem; font-size: 0.875rem; }
+    #auth-error { font-size: 0.8rem; color: #991b1b; margin-top: 0.25rem; display: none; flex-basis: 100%; }
+    .controls-locked { pointer-events: none; opacity: 0.4; user-select: none; }
+
+    .weeks-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+      gap: 1.25rem;
+    }
+
+    .week-card {
+      background: white;
+      border-radius: 12px;
+      box-shadow: var(--shadow);
+      overflow: hidden;
+    }
+
+    .week-card.championship {
+      border: 2px solid var(--gold);
+      grid-column: 1 / -1;
+    }
+
+    .week-header {
+      background: var(--green-dark);
+      color: white;
+      padding: 0.65rem 1rem;
+      font-size: 0.85rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.5px;
+    }
+
+    .week-card.championship .week-header {
+      background: var(--gold);
+    }
+
+    .week-body {
+      padding: 1rem;
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 0.75rem;
+    }
+
+    .week-card.championship .week-body {
+      display: block;
+    }
+
+    .group-block {
+      background: var(--green-pale);
+      border-radius: 8px;
+      padding: 0.75rem;
+    }
+
+    .group-label {
+      font-size: 0.72rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.5px;
+      color: var(--green-mid);
+      margin-bottom: 0.5rem;
+    }
+
+    .group-player {
+      display: flex;
+      align-items: center;
+      gap: 0.35rem;
+      font-size: 0.88rem;
+      color: var(--gray-700);
+      padding: 0.2rem 0;
+      font-weight: 500;
+    }
+
+    .champ-entry {
+      display: flex;
+      align-items: center;
+      gap: 0.5rem;
+      padding: 0.5rem 0;
+      border-bottom: 1px solid var(--gray-100);
+      font-size: 0.92rem;
+      font-weight: 600;
+      color: var(--green-dark);
+    }
+
+    .champ-entry:last-child { border-bottom: none; }
+
+    .tbd {
+      font-size: 0.875rem;
+      color: #9ca3af;
+      font-style: italic;
+      padding: 0.5rem 0;
+    }
+
+    /* ── Bracket ── */
+    .bracket-wrap {
+      display: flex;
+      gap: 12px;
+      overflow-x: auto;
+      min-height: 300px;
+    }
+
+    .bracket-col {
+      display: flex;
+      flex-direction: column;
+      flex: 1;
+      min-width: 160px;
+    }
+
+    .bracket-round-label {
+      text-align: center;
+      font-size: 0.65rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.5px;
+      color: var(--gold);
+      padding-bottom: 0.3rem;
+      margin-bottom: 0.3rem;
+      border-bottom: 1px solid rgba(201,168,76,0.3);
+    }
+
+    .bracket-half {
+      display: flex;
+      flex-direction: column;
+      flex: 1;
+      justify-content: space-around;
+    }
+
+    .b-match {
+      border: 1.5px solid #d1d5db;
+      border-radius: 6px;
+      overflow: hidden;
+      margin: 3px 2px;
+    }
+
+    .b-team {
+      display: flex;
+      align-items: center;
+      gap: 0.3rem;
+      padding: 0.28rem 0.45rem;
+      font-size: 0.78rem;
+      font-weight: 600;
+      color: var(--green-dark);
+      border-bottom: 1px solid #e5e7eb;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .b-team:last-child { border-bottom: none; }
+
+    .b-team.tbd {
+      color: #9ca3af;
+      font-style: italic;
+      font-weight: 400;
+    }
+
+    .b-match.large .b-team {
+      padding: 0.6rem 0.75rem;
+      font-size: 0.9rem;
+    }
+
+    .b-team.b-winner {
+      background: #d1fae5;
+      color: #065f46;
+      font-weight: 700;
+    }
+
+    .b-team.b-loser {
+      opacity: 0.45;
+    }
+
+    .b-team.b-clickable {
+      cursor: pointer;
+    }
+
+    .b-team.b-clickable:hover {
+      background: #f0fdf4;
+    }
+
+    .b-seed {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      width: 15px;
+      height: 15px;
+      border-radius: 50%;
+      background: var(--gold);
+      color: white;
+      font-size: 0.58rem;
+      font-weight: 700;
+      flex-shrink: 0;
+    }
+  </style>
+</head>
+<body>
+
+<nav>
+  <a href="index.html" class="nav-brand"><img src="hyannisport_club_transparent.png" alt="Hyannisport Club" style="height:38px;width:auto;"> Hyannisport Caddy League</a>
+  <div class="nav-links">
+    <a href="index.html"    class="nav-link">Leaderboard</a>
+    <a href="scores.html"   class="nav-link">Enter Scores</a>
+    <a href="rules.html"    class="nav-link">Rules</a>
+    <a href="schedule.html" class="nav-link">Groupings</a>
+    <a href="teams.html"    class="nav-link">Players</a>
+  </div>
+</nav>
+
+<main>
+  <div class="page-header">
+    <h1>Groupings</h1>
+    <p>Weekly stroke play groups — Week 4 bracket seeded by stroke play standings</p>
+  </div>
+
+  <!-- Auth banner -->
+  <div class="auth-banner" id="auth-banner">
+    <div id="auth-locked-msg">🔒 Sign in to generate groupings</div>
+    <div id="auth-signin-controls">
+      <div class="auth-fields">
+        <input type="text"     id="login-user" placeholder="Username" autocomplete="username" />
+        <input type="password" id="login-pass" placeholder="Password" autocomplete="current-password" />
+        <button class="btn btn-primary btn-sm" onclick="handleLogin()">Sign In</button>
+      </div>
+      <div id="auth-error">Incorrect username or password.</div>
+    </div>
+    <div id="auth-signedout-msg" style="display:none;">
+      ✓ Signed in as admin &nbsp;
+      <button class="btn btn-secondary btn-sm" onclick="handleSignOut()">Sign Out</button>
+    </div>
+  </div>
+
+  <div id="alert-container"></div>
+
+  <div id="generate-controls" class="controls-locked" style="margin-bottom:1.5rem;">
+    <button class="btn btn-gold" onclick="handleGenerate()">🔀 Randomly Generate Groupings</button>
+  </div>
+
+  <div class="weeks-grid" id="weeks-grid"></div>
+</main>
+
+<script src="https://www.gstatic.com/firebasejs/10.8.0/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore-compat.js"></script>
+<script src="firebase-config.js"></script>
+<script src="app.js"></script>
+<script>
+  const ADMIN_USERNAME = 'admin';
+  const ADMIN_PASSWORD = 'caddy1234';
+  const SESSION_KEY    = 'caddy_league_auth';
+
+  function isAuthenticated() {
+    return sessionStorage.getItem(SESSION_KEY) === 'true';
+  }
+
+  function applyAuthState() {
+    const authed = isAuthenticated();
+    document.getElementById('generate-controls').classList.toggle('controls-locked', !authed);
+    document.getElementById('auth-locked-msg').style.display      = authed ? 'none'  : 'block';
+    document.getElementById('auth-signin-controls').style.display  = authed ? 'none'  : 'block';
+    document.getElementById('auth-signedout-msg').style.display    = authed ? 'flex'  : 'none';
+    document.getElementById('auth-banner').classList.toggle('signed-in', authed);
+  }
+
+  function handleLogin() {
+    const user  = document.getElementById('login-user').value.trim();
+    const pass  = document.getElementById('login-pass').value;
+    const errEl = document.getElementById('auth-error');
+    if (user === ADMIN_USERNAME && pass === ADMIN_PASSWORD) {
+      sessionStorage.setItem(SESSION_KEY, 'true');
+      document.getElementById('login-pass').value = '';
+      errEl.style.display = 'none';
+      applyAuthState();
+    } else {
+      errEl.style.display = 'block';
+      document.getElementById('login-pass').value = '';
+      document.getElementById('login-pass').focus();
+    }
+  }
+
+  function handleSignOut() {
+    sessionStorage.removeItem(SESSION_KEY);
+    document.getElementById('login-user').value = '';
+    document.getElementById('login-pass').value = '';
+    applyAuthState();
+  }
+
+  ['login-user', 'login-pass'].forEach(id => {
+    document.getElementById(id).addEventListener('keypress', e => {
+      if (e.key === 'Enter') handleLogin();
+    });
+  });
+
+  function handleGenerate() {
+    if (!isAuthenticated()) return;
+    const state = getState();
+    if (state.players.length < 2) {
+      showAlert('alert-container', 'Add players first before generating groupings.', 'error');
+      return;
+    }
+    const result = generateSchedule();
+    if (result.error) { showAlert('alert-container', result.error, 'error'); return; }
+    showAlert('alert-container', 'Groupings generated!', 'success');
+    renderGroupings();
+  }
+
+  function buildBracket(standings, bw, authed) {
+    if (standings.length === 0) {
+      return `<div class="tbd">Standings will appear here after stroke play rounds are recorded</div>`;
+    }
+
+    const seeds = standings.slice(0, 8);
+    bw = bw || {};
+
+    function seedPlayer(i) { return seeds[i] || null; }
+
+    function getWinner(matchKey) {
+      const wid = bw[matchKey];
+      if (!wid) return null;
+      const state = getState();
+      return state.players.find(p => p.id === wid) || null;
+    }
+
+    // Render a QF team row
+    function qfTeam(player, seedNum, matchKey) {
+      if (!player) return `<div class="b-team tbd">Seed ${seedNum}</div>`;
+      const hasWinner = !!bw[matchKey];
+      const isWinner  = bw[matchKey] === player.id;
+      const isLoser   = hasWinner && !isWinner;
+      const canClick  = authed && !hasWinner;
+      let cls = 'b-team';
+      if (isWinner) cls += ' b-winner';
+      if (isLoser)  cls += ' b-loser';
+      if (canClick) cls += ' b-clickable';
+      const click = canClick ? `onclick="selectWinner('${matchKey}','${player.id}')"` : '';
+      return `<div class="${cls}" ${click}><span class="b-seed">${seedNum}</span>${escapeHtml(player.name)}</div>`;
+    }
+
+    // Render a SF/Final team row (player came from a previous match)
+    function advTeam(player, matchKey, bothReady) {
+      if (!player) return `<div class="b-match-team b-team tbd">Winner</div>`;
+      const hasWinner = !!bw[matchKey];
+      const isWinner  = bw[matchKey] === player.id;
+      const isLoser   = hasWinner && !isWinner;
+      const canClick  = authed && !hasWinner && bothReady;
+      let cls = 'b-team';
+      if (isWinner) cls += ' b-winner';
+      if (isLoser)  cls += ' b-loser';
+      if (canClick) cls += ' b-clickable';
+      const click = canClick ? `onclick="selectWinner('${matchKey}','${player.id}')"` : '';
+      return `<div class="${cls}" ${click}>${escapeHtml(player.name)}</div>`;
+    }
+
+    const seedNums = [[1,8],[4,5],[2,7],[3,6]];
+    const qfPairs  = [[0,7],[3,4],[1,6],[2,5]];
+
+    function qfMatch(idx) {
+      const [i1, i2] = qfPairs[idx];
+      const [s1, s2] = seedNums[idx];
+      const key = `qf-${idx}`;
+      return `<div class="b-match">
+        ${qfTeam(seedPlayer(i1), s1, key)}
+        ${qfTeam(seedPlayer(i2), s2, key)}
+      </div>`;
+    }
+
+    function sfMatch(sfIdx, qa, qb) {
+      const key  = `sf-${sfIdx}`;
+      const p1   = getWinner(`qf-${qa}`);
+      const p2   = getWinner(`qf-${qb}`);
+      const both = !!(p1 && p2);
+      return `<div class="b-match large">
+        ${advTeam(p1, key, both)}
+        ${advTeam(p2, key, both)}
+      </div>`;
+    }
+
+    function finalMatch() {
+      const key  = 'final';
+      const p1   = getWinner('sf-0');
+      const p2   = getWinner('sf-1');
+      const both = !!(p1 && p2);
+      return `<div class="b-match large">
+        ${advTeam(p1, key, both)}
+        ${advTeam(p2, key, both)}
+      </div>`;
+    }
+
+    const resetBtn = authed
+      ? `<button class="btn btn-secondary btn-sm" style="margin-bottom:0.6rem;" onclick="handleResetBracket()">Reset Bracket</button>`
+      : '';
+    const hint = authed ? ' — click a player to advance them' : '';
+
+    return `
+      <p style="font-size:0.75rem;color:#6b7280;margin-bottom:0.4rem;text-align:center;">Seeded by cumulative stroke play totals${hint}</p>
+      ${resetBtn}
+      <div class="bracket-wrap">
+        <div class="bracket-col">
+          <div class="bracket-round-label">Quarterfinals</div>
+          <div class="bracket-half">${qfMatch(0)}${qfMatch(1)}</div>
+          <div class="bracket-half">${qfMatch(2)}${qfMatch(3)}</div>
+        </div>
+        <div class="bracket-col">
+          <div class="bracket-round-label">Semifinals</div>
+          <div class="bracket-half" style="justify-content:center;">${sfMatch(0, 0, 1)}</div>
+          <div class="bracket-half" style="justify-content:center;">${sfMatch(1, 2, 3)}</div>
+        </div>
+        <div class="bracket-col">
+          <div class="bracket-round-label">Final</div>
+          <div style="flex:1;display:flex;align-items:center;">${finalMatch()}</div>
+        </div>
+      </div>`;
+  }
+
+  function selectWinner(matchKey, playerId) {
+    if (!isAuthenticated()) return;
+    setBracketWinner(matchKey, playerId);
+    renderGroupings();
+  }
+
+  function handleResetBracket() {
+    if (!isAuthenticated()) return;
+    if (confirm('Clear all bracket results?')) {
+      clearBracketWinners();
+      renderGroupings();
+    }
+  }
+
+  function renderGroupings() {
+    const state     = getState();
+    const standings = getLeaderboard();
+    const grid      = document.getElementById('weeks-grid');
+
+    if (state.players.length < 2) {
+      grid.innerHTML = `<div class="empty-state" style="grid-column:1/-1;">
+        <div class="empty-state-icon">🏌️</div>
+        <p>No players yet. <a href="teams.html">Add players first.</a></p>
+      </div>`;
+      return;
+    }
+
+    function playerName(id) {
+      const p = state.players.find(p => p.id === id);
+      return p ? p.name : 'Unknown';
+    }
+
+    function groupBlock(label, ids) {
+      const players = ids.map(id => `
+        <div class="group-player">👤 ${escapeHtml(playerName(id))}</div>`).join('');
+      return `<div class="group-block">
+        <div class="group-label">${label}</div>
+        ${players}
+      </div>`;
+    }
+
+    let html = '';
+    const weekLabels = ['Week 1', 'Week 2', 'Week 3'];
+    const schedule   = state.schedule;
+
+    for (let w = 0; w < 3; w++) {
+      const week = schedule ? schedule.weeks[w] : null;
+      const bodyHtml = week
+        ? groupBlock('Group 1', week.groupA) + groupBlock('Group 2', week.groupB)
+        : `<div class="tbd" style="grid-column:1/-1;">Not generated yet — click the button above</div>`;
+
+      html += `
+        <div class="week-card">
+          <div class="week-header">${weekLabels[w]}</div>
+          <div class="week-body">${bodyHtml}</div>
+        </div>`;
+    }
+
+    // Week 4 — visual bracket seeded from leaderboard
+    const champBody = buildBracket(standings, state.bracketWinners, isAuthenticated());
+
+    html += `
+      <div class="week-card championship">
+        <div class="week-header">⭐ Week 4 — Match Play Bracket</div>
+        <div class="week-body">${champBody}</div>
+      </div>`;
+
+    grid.innerHTML = html;
+  }
+
+  initFirebase(() => {
+    applyAuthState();
+    renderGroupings();
+  });
+</script>
+</body>
+</html>
